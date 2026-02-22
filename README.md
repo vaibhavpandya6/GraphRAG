@@ -1,115 +1,129 @@
 # GraphRAG — Knowledge Intelligence System
 
 A full **Graph-enhanced Retrieval Augmented Generation** system using:
-- 🧠 **Gemini 1.5 Flash** (free tier) — LLM + embeddings
-- 🕸 **Neo4j** — Knowledge graph storage
-- 🎯 **Qdrant** — Vector similarity search
-- ⛓ **LangChain** — Orchestration
-- 🚀 **FastAPI** — Backend API
+
+- 🦙 **Groq** (llama-3.3-70b-versatile) — LLM, fast & free
+- 🤗 **HuggingFace** (all-MiniLM-L6-v2) — local embeddings, no API key
+- 🕸 **Neo4j AuraDB** — cloud knowledge graph (free tier)
+- 🎯 **Qdrant** — vector similarity search (embedded, no server)
+- ⛓ **LangChain** — LLMGraphTransformer, GraphCypherQAChain, LCEL
+- 🚀 **FastAPI** — backend API
 
 ---
 
 ## Architecture
 
 ```
-PDF/TXT Upload
-     │
-     ▼
-┌─────────────────────────────┐
-│   Document Processor        │
-│  • Extract text (pypdf)     │
-│  • Chunk (800 chars, 150    │
-│    overlap, recursive)      │
-└────────┬────────────────────┘
+PDF / TXT Upload
+      │
+      ▼
+┌─────────────────────────────────┐
+│       Document Processor        │
+│  • Extract text (pypdf)         │
+│  • Chunk (1000 chars, 200 overlap)│
+└────────┬────────────────────────┘
          │
     ┌────┴────┐
     │         │
     ▼         ▼
-┌───────┐  ┌──────────────────┐
-│Qdrant │  │  Neo4j Graph     │
-│Vector │  │  • Document node │
-│  DB   │  │  • Chunk nodes   │
-│(embed)│  │  • Entity nodes  │
-└───┬───┘  │  • Relationships │
-    │      └────────┬─────────┘
-    │               │
-    └───────┬───────┘
-            │
-     Query Time
-            │
-    ┌───────┴────────┐
-    │  GraphRAG      │
-    │  Retriever     │
-    │                │
-    │ 1. Vector      │
-    │    search      │
-    │    (Qdrant)    │
-    │                │
-    │ 2. Entity      │
-    │    extract     │
-    │    from query  │
-    │                │
-    │ 3. Graph       │
-    │    traverse    │
-    │    (Neo4j)     │
-    │                │
-    │ 4. Dedupe +    │
-    │    rank        │
-    └───────┬────────┘
-            │
-            ▼
-     Gemini 1.5 Flash
-     (Answer synthesis)
-            │
-            ▼
-       Final Answer
+┌─────────┐  ┌──────────────────────────┐
+│  Qdrant │  │       Neo4j AuraDB       │
+│ Embedded│  │  • Document node         │
+│         │  │  • Chunk nodes           │
+│ HF      │  │  • Entity nodes          │
+│Embeddings│  │  • Relationships         │
+│(local)  │  │  (via LLMGraphTransformer)│
+└────┬────┘  └────────────┬─────────────┘
+     │                    │
+     └──────────┬──────────┘
+                │
+         Query Time
+                │
+     ┌──────────┴──────────┐
+     │                     │
+     ▼                     ▼
+┌──────────┐     ┌──────────────────────┐
+│  LCEL    │     │  GraphCypherQAChain  │
+│  Vector  │     │                      │
+│  Chain   │     │  NL → Cypher → Neo4j │
+│          │     │  → NL Answer         │
+│ Qdrant   │     │                      │
+│ semantic │     │  (langchain_neo4j)   │
+│ search   │     └──────────────────────┘
+└────┬─────┘              │
+     │                    │
+     └──────────┬──────────┘
+                │
+                ▼
+         Groq LLM
+       (Synthesis Chain)
+                │
+                ▼
+          Final Answer
+```
+
+---
+
+## File Structure
+
+```
+graphrag/
+├── README.md
+├── frontend/
+│   └── index.html              # Single-file UI (dark theme)
+└── backend/
+    ├── requirements.txt
+    ├── .env.example
+    ├── main.py                 # FastAPI app + startup init
+    ├── graph_builder.py        # Neo4j + LLMGraphTransformer
+    ├── vector_store.py         # Qdrant + HuggingFace embeddings
+    ├── retriever.py            # GraphCypherQAChain + LCEL
+    └── document_processor.py  # PDF/text ingestion pipeline
 ```
 
 ---
 
 ## Quick Start
 
-### 1. Prerequisites
+### 1. Get API Keys (both free)
 
-- Python 3.10+
-- Docker & Docker Compose
-- [Gemini API key](https://makersuite.google.com/app/apikey) (free)
+| Service | URL | What you need |
+|---------|-----|---------------|
+| Groq | [console.groq.com](https://console.groq.com) | API Key |
+| Neo4j AuraDB | [neo4j.com/cloud/aura](https://neo4j.com/cloud/aura) | URI + Password |
 
-### 2. Start Databases
+> ⚠️ Save your AuraDB password when shown — it's only displayed once.
 
-```bash
-docker compose up -d
-```
-
-Wait 30 seconds for Neo4j and Qdrant to initialize.
-
-Verify:
-- Neo4j Browser: http://localhost:7474 (user: `neo4j`, pass: `graphrag123`)
-- Qdrant Dashboard: http://localhost:6333/dashboard
-
-### 3. Backend Setup
+### 2. Setup Environment
 
 ```bash
 cd backend
-python -m venv venv
-source venv/bin/activate  # Windows: venv\Scripts\activate
-pip install -r requirements.txt
-
-# Configure environment
-cp .env.example .env
-# Edit .env and add your GEMINI_API_KEY
+copy .env.example .env   # Windows
+# cp .env.example .env   # Mac/Linux
 ```
 
-**.env file:**
+Edit `.env` and fill in:
 ```env
-GEMINI_API_KEY=your_gemini_api_key_here
-NEO4J_URI=bolt://localhost:7687
-NEO4J_USERNAME=neo4j
-NEO4J_PASSWORD=graphrag123
-QDRANT_HOST=localhost
-QDRANT_PORT=6333
-COLLECTION_NAME=graphrag_docs
+GROQ_API_KEY=gsk_...
+NEO4J_URI=neo4j+s://xxxxxxxx.databases.neo4j.io
+NEO4J_PASSWORD=your-auradb-password
 ```
+
+Everything else can stay as default.
+
+### 3. Install Dependencies
+
+```bash
+# Create fresh venv
+python -m venv .venv
+.venv\Scripts\activate       # Windows
+# source .venv/bin/activate  # Mac/Linux
+
+pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+> First run downloads the HuggingFace model (~90MB). This only happens once.
 
 ### 4. Run Backend
 
@@ -118,29 +132,41 @@ cd backend
 python main.py
 ```
 
-API will be live at: http://localhost:8000
-API docs: http://localhost:8000/docs
+You should see:
+```
+── Initializing GraphBuilder ──
+GraphBuilder ✅
+── Initializing VectorStore ──
+Embedding dim: 384
+VectorStore ✅
+── Initializing GraphRAGRetriever ──
+GraphRAGRetriever ready — GraphCypherQAChain + LCEL + Groq ✅
+═══ All components ready ✅ ═══
+```
 
 ### 5. Open Frontend
 
-Simply open `frontend/index.html` in your browser.
-
-Set the API URL to `http://localhost:8000` in the sidebar (default).
+Open `frontend/index.html` in your browser.
+Set API URL to `http://localhost:8000` (default).
 
 ---
 
 ## Usage
 
-1. **Upload a document** — Drag & drop or click upload. Processing is async (runs in background). Entity extraction takes ~1.2s per chunk (Gemini free tier: 15 RPM).
+1. **Upload** — Drag & drop a PDF or TXT. Processing runs in background:
+   - Text extracted → chunked → embedded locally → stored in Qdrant
+   - LLMGraphTransformer extracts entities/relationships → stored in Neo4j
 
-2. **Ask questions** — Type in the query box, press Enter or click Search.
+2. **Query** — Type a question, press Enter or click Search:
+   - LCEL chain does semantic vector search in Qdrant
+   - GraphCypherQAChain generates Cypher → queries Neo4j graph
+   - Groq synthesizes both results into final answer
 
-3. **See results** — The system shows:
-   - Number of vector hits (Qdrant)
-   - Number of graph hits (Neo4j)
-   - Detected entities from your query
-   - Gemini's synthesized answer
-   - Source chunks with scores
+3. **Results** show:
+   - Final synthesized answer
+   - Source chunks with similarity scores
+   - Generated Cypher query
+   - Graph vs vector answer previews
 
 ---
 
@@ -148,11 +174,13 @@ Set the API URL to `http://localhost:8000` in the sidebar (default).
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
+| GET | `/health` | Health check + init status |
 | POST | `/upload` | Upload document (async) |
 | GET | `/upload/status/{task_id}` | Poll processing status |
 | POST | `/query` | Query GraphRAG |
+| GET | `/schema` | Neo4j graph schema |
 | GET | `/stats` | Neo4j + Qdrant stats |
-| GET | `/health` | Health check |
+| GET | `/tasks` | List all upload tasks |
 | GET | `/docs` | Swagger UI |
 
 ### Query Example
@@ -165,55 +193,59 @@ curl -X POST http://localhost:8000/query \
 
 ---
 
-## Gemini Free Tier Limits
+## Configuration
 
-| Limit | Value |
-|-------|-------|
-| RPM (Requests/min) | 15 |
-| TPM (Tokens/min) | 1,000,000 |
-| RPD (Requests/day) | 1,500 |
+All config is in `.env`:
 
-The processor automatically adds 1.2s delay between Gemini calls to stay within limits.
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `GROQ_API_KEY` | — | Required. From console.groq.com |
+| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Groq model to use |
+| `NEO4J_URI` | — | Required. AuraDB connection URI |
+| `NEO4J_USERNAME` | `neo4j` | AuraDB username |
+| `NEO4J_PASSWORD` | — | Required. AuraDB password |
+| `QDRANT_MODE` | `embedded` | `embedded` / `local` / `cloud` |
+| `QDRANT_PATH` | `./qdrant_storage` | Path for embedded Qdrant data |
+| `EMBEDDING_MODEL` | `sentence-transformers/all-MiniLM-L6-v2` | Local HF model |
+| `COLLECTION_NAME` | `graphrag_docs` | Qdrant collection name |
 
----
+### Alternative Groq Models
 
-## File Structure
-
-```
-graphrag/
-├── docker-compose.yml       # Neo4j + Qdrant services
-├── frontend/
-│   └── index.html           # Single-file React-free UI
-└── backend/
-    ├── requirements.txt
-    ├── .env.example
-    ├── main.py              # FastAPI app
-    ├── document_processor.py # PDF→chunks→Neo4j+Qdrant
-    ├── graph_builder.py     # Neo4j operations + entity extraction
-    ├── vector_store.py      # Qdrant operations
-    └── retriever.py         # GraphRAG hybrid retrieval + Gemini
+```env
+GROQ_MODEL=llama-3.3-70b-versatile   # Best quality (default)
+GROQ_MODEL=llama-3.1-8b-instant      # Fastest
+GROQ_MODEL=mixtral-8x7b-32768        # Best for long context
 ```
 
 ---
 
-## Customization
+## Key Design Decisions
 
-**Chunk size** (in `document_processor.py`):
-```python
-self.text_splitter = RecursiveCharacterTextSplitter(
-    chunk_size=800,    # Increase for more context per chunk
-    chunk_overlap=150  # Increase for better boundary coverage
-)
-```
+**Why Groq instead of Gemini/OpenAI?**
+No rate limit issues on free tier, ~200 tokens/sec, reliable API.
 
-**Retrieval depth** (in `retriever.py`):
-```python
-graph_results = self.graph.get_related_context(query_entities, depth=2)
-# depth=3 gives broader graph traversal but slower
-```
+**Why HuggingFace embeddings?**
+Runs fully locally — no API key, no rate limits, no cost, instant.
 
-**Model** (in `graph_builder.py` and `retriever.py`):
-```python
-model="gemini-1.5-flash"    # Faster, free
-model="gemini-1.5-pro"      # More capable, still has free tier
-```
+**Why Qdrant embedded mode?**
+Zero setup — no Docker, no server, data stored in a local folder.
+
+**Why Neo4j AuraDB?**
+Free managed cloud instance — no local install needed.
+
+**Why sample chunks for graph extraction?**
+Groq free tier has token limits. Sampling 10 chunks per document gives good graph coverage without hitting limits.
+
+---
+
+## Troubleshooting
+
+| Error | Fix |
+|-------|-----|
+| `GROQ_API_KEY not set` | Add key to `.env` |
+| `Neo4j connection failed` | Check URI/password in `.env`, ensure AuraDB instance is running |
+| `QdrantClient has no attribute 'search'` | Already fixed — uses `query_points()` |
+| `GraphCypherQAChain graph validation error` | Already fixed — uses `from langchain_neo4j` |
+| `LLMGraphTransformer unexpected keyword argument` | Already fixed — no type filters |
+| Task stuck on "processing" | Check backend terminal for errors, hit `/health` endpoint |
+| Query returns 503 | Retriever failed to init — check `/health` for `init_error` |
