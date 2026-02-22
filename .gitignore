@@ -1,0 +1,61 @@
+# --- Python & General ---
+__pycache__/
+*.py[cod]
+*$py.class
+.ipynb_checkpoints
+venv/
+.venv/
+env/
+ENV/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# --- Generative AI & Data Science ---
+# Large model files
+*.bin
+*.pt
+*.pth
+*.h5
+*.ckpt
+*.gguf
+*.safetensors
+models/
+model_weights/
+
+# Datasets and local databases
+data/
+datasets/
+*.csv
+*.jsonl
+*.db
+*.sqlite
+
+# Vector databases
+.chroma/
+faiss_index/
+pinecone_cache/
+
+# --- Secrets & Configuration ---
+.env
+.env.local
+secrets.toml
+keys.json
+
+# --- IDEs & OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
